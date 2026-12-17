@@ -402,8 +402,22 @@ jobs:
       - name: Latest Xcode
         run: sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
       - name: Tools (AXe, Pillow, Claude Code)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        # AXe pinned: v2.3.0 (2026-12-13) refuses every tap on the simulator
+        # ("The input was refused. No input was sent.", run 50007429176).
+        # Installed like its Homebrew formula: the archive ships unsigned, so sign it here.
         run: |
-          brew install -q cameroncooke/axe/axe
+          AXE_VERSION=v2.2.0
+          AXE_SHA256=66a8696752fe14266a111a231510ac233ce113ba39585aecf945b1e93ee899c1
+          mkdir -p "$RUNNER_TEMP/axe-dl" "$HOME/.axe"
+          gh release download "$AXE_VERSION" --repo cameroncooke/AXe -p "AXe-macOS-homebrew-$AXE_VERSION.tar.gz" -D "$RUNNER_TEMP/axe-dl"
+          echo "$AXE_SHA256  $RUNNER_TEMP/axe-dl/AXe-macOS-homebrew-$AXE_VERSION.tar.gz" | shasum -a 256 -c -
+          tar xzf "$RUNNER_TEMP/axe-dl/AXe-macOS-homebrew-$AXE_VERSION.tar.gz" -C "$HOME/.axe"
+          AXE_DIR=$(dirname "$(find "$HOME/.axe" -type f -name axe -perm -u+x | head -1)")
+          codesign --force --sign - --timestamp=none "$AXE_DIR/Frameworks/FBControlCore.framework" "$AXE_DIR/Frameworks/FBSimulatorControl.framework" "$AXE_DIR/axe"
+          echo "$AXE_DIR" >> "$GITHUB_PATH"
+          "$AXE_DIR/axe" --version
           python3 -m pip install -q --break-system-packages pillow
           npm install -g --silent @anthropic-ai/claude-code
 
