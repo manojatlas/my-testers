@@ -36,6 +36,17 @@ case "$APP_ID" in ""|*[!A-Za-z0-9._-]*) echo "::error::invalid bundle id from th
 xcrun simctl launch "$UDID" "$APP_ID"; sleep 8
 # First capture stores the screen width in points for gesture.sh
 python3 scripts/ios/screen.py "$RUNNER_TEMP/warmup" 00 >/dev/null 2>&1 || true
+# Diagnostic (public log): does a tap work outside the agent? Taps the status bar (scroll-to-top,
+# harmless) and prints only the tools' own messages and exit codes, cut short, never app text.
+# perl alarm: macOS has no `timeout`, and a hung axe would otherwise hold the job.
+diag() { local out code; out=$(perl -e 'alarm 30; exec @ARGV' "$@" 2>&1); code=$?
+  echo "diag: $* -> exit $code: $(printf '%s' "$out" | tr '\n' ' ' | head -c 400)"; }
+echo "::group::Tap diagnostic"
+diag axe --version
+diag claude --version
+diag axe tap -x 20 -y 10 --udid "$UDID"
+diag bash scripts/ios/gesture.sh tap 20 10
+echo "::endgroup::"
 # Optional screen recording, kept in results/ (encrypted like the rest)
 REC=""
 if [ "${RECORD_VIDEO:-false}" = true ]; then
